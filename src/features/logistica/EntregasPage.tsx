@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronLeft, ChevronRight, ListOrdered, Loader2, Plus, Printer, Search, Settings2, Store, Truck } from 'lucide-react'
@@ -26,9 +26,11 @@ import {
   iniciarRota,
   listarEntregas,
   listarMotoristas,
+  listarUsuariosMotorista,
   listarTransportadoras,
   listarVeiculos,
   type Entrega,
+  vincularUsuarioMotorista,
 } from './api'
 import { JANELAS, normalizarPlaca, STATUS_ENTREGA, validarPlaca, type StatusEntrega } from './regras'
 
@@ -222,6 +224,12 @@ function CadastrosTab() {
   const veiculos = useQuery({ queryKey: ['logistica', 'veiculos'], queryFn: listarVeiculos })
   const motoristas = useQuery({ queryKey: ['logistica', 'motoristas'], queryFn: listarMotoristas })
   const transp = useQuery({ queryKey: ['logistica', 'transportadoras'], queryFn: listarTransportadoras })
+  const usuariosMot = useQuery({ queryKey: ['logistica', 'usuarios-motorista'], queryFn: listarUsuariosMotorista, enabled: pode('entregas', 'editar') })
+  const vincular = useMutation({
+    mutationFn: (a: { id: string; usuario: string | null }) => vincularUsuarioMotorista(a.id, a.usuario),
+    onSuccess: () => { toast.success('Usuário do aplicativo atualizado.'); inv() },
+    onError: (e) => toast.error(mensagemErro(e)),
+  })
   const [v, setV] = useState({ placa: '', descricao: '', capacidade: '' })
   const [m, setM] = useState({ nome: '', telefone: '', cnh: '' })
   const [t, setT] = useState({ nome: '', telefone: '' })
@@ -245,12 +253,12 @@ function CadastrosTab() {
   const podeCriar = pode('entregas', 'criar')
   const podeEditar = pode('entregas', 'editar')
 
-  const lista = (tabela: 'veiculos' | 'motoristas' | 'transportadoras', itens: { id: string; ativo: boolean; titulo: string; sub: string }[]) => (
+  const lista = (tabela: 'veiculos' | 'motoristas' | 'transportadoras', itens: { id: string; ativo: boolean; titulo: string; sub: string; extra?: ReactNode }[]) => (
     <ul className="divide-y rounded-lg border">
       {!itens.length && <li className="p-4 text-center text-sm text-muted-foreground">Nenhum cadastro.</li>}
       {itens.map((x) => (
         <li key={x.id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-          <span className={cn(!x.ativo && 'text-muted-foreground line-through')}>{x.titulo}<span className="block text-xs text-muted-foreground">{x.sub}</span></span>
+          <span className="min-w-0 flex-1"><span className={cn(!x.ativo && 'text-muted-foreground line-through')}>{x.titulo}</span><span className="block text-xs text-muted-foreground">{x.sub}</span>{x.extra}</span>
           <Switch checked={x.ativo} disabled={!podeEditar} onCheckedChange={(a) => ativo.mutate({ tabela, id: x.id, ativo: a })} aria-label="Ativo" />
         </li>
       ))}
@@ -284,7 +292,22 @@ function CadastrosTab() {
               <Button variant="outline" disabled={m.nome.trim().length < 2} onClick={() => criar.mutate({ tabela: 'motoristas', dados: { nome: m.nome.trim(), telefone: somenteDigitos(m.telefone) || null, cnh: m.cnh.trim() || null } })}><Plus /> Incluir motorista</Button>
             </div>
           )}
-          {lista('motoristas', (motoristas.data ?? []).map((x) => ({ id: x.id, ativo: x.ativo, titulo: x.nome, sub: formatarTelefone(x.telefone) })))}
+          {lista('motoristas', (motoristas.data ?? []).map((x) => ({
+            id: x.id, ativo: x.ativo, titulo: x.nome, sub: formatarTelefone(x.telefone),
+            extra: podeEditar && (
+              <NativeSelect
+                className="mt-1 h-8 text-xs"
+                aria-label={`Usuário do aplicativo de ${x.nome}`}
+                value={x.usuario_id ?? ''}
+                disabled={vincular.isPending}
+                onChange={(e) => vincular.mutate({ id: x.id, usuario: e.target.value || null })}
+              >
+                <option value="">Sem acesso ao aplicativo</option>
+                {usuariosMot.data?.map((u) => <option key={u.id} value={u.id}>Usuário: {u.nome}{!u.ativo ? ' (inativo)' : ''}</option>)}
+              </NativeSelect>
+            ),
+          })))}
+          {podeEditar && <p className="text-xs text-muted-foreground">Para o motorista usar o tablet, crie um usuário com o perfil <b>Motorista</b> em Usuários e Permissões e vincule-o aqui.</p>}
         </CardContent>
       </Card>
       <Card>

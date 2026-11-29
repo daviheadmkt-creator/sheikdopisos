@@ -49,3 +49,20 @@ export function resumoSeparacao(itens: { quantidade: string; separada: string }[
   }
   return { completos, parciais, zerados, geraSaldo: parciais + zerados > 0, nenhum: completos + parciais === 0 }
 }
+
+/** Tamanho máximo aceito pelo banco para a imagem da assinatura (data URL). */
+export const ASSINATURA_MAX = 700_000
+
+/** Confere se a assinatura é um PNG em data URL dentro do limite do banco. */
+export function assinaturaValida(png: string | null | undefined): png is string {
+  return !!png && png.startsWith('data:image/png;base64,') && png.length >= 200 && png.length <= ASSINATURA_MAX
+}
+
+/** Endereço em uma linha, para exibição e para abrir no mapa. */
+export function enderecoLinha(e: { logradouro: string | null; numero_endereco: string | null; bairro: string | null; cidade: string | null; uf: string | null }) {
+  return [[e.logradouro, e.numero_endereco].filter(Boolean).join(', '), e.bairro, [e.cidade, e.uf].filter(Boolean).join('/')].filter(Boolean).join(' - ')
+}
+
+/** Link de rota no Google Maps (abre o app de navegação no tablet). */
+export const linkMapa = (e: Parameters<typeof enderecoLinha>[0] & { cep: string | null }) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([enderecoLinha(e), e.cep].filter(Boolean).join(' '))}`

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ban, CalendarClock, Check, FileCheck2, Loader2, MapPin, PackageCheck, Paperclip, Phone, RotateCcw, Store, Truck, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { AssinaturaPad } from '@/components/common/AssinaturaPad'
 import { DecimalInput, Field } from '@/components/common/Field'
 import { MotivoDialog } from '@/components/common/MotivoDialog'
 import { Carregando, ErroCarregamento } from '@/components/common/Estados'
@@ -31,13 +32,14 @@ import {
   listarMotoristas,
   listarTransportadoras,
   listarVeiculos,
+  obterAssinatura,
   obterEntrega,
   registrarDevolucao,
   urlComprovante,
   type Entrega,
   type EntregaItem,
 } from './api'
-import { etapasEntrega, JANELAS, STATUS_ENTREGA } from './regras'
+import { assinaturaValida, etapasEntrega, JANELAS, STATUS_ENTREGA } from './regras'
 
 export function EntregaPage() {
   const { id } = useParams()
@@ -45,6 +47,7 @@ export function EntregaPage() {
   const qc = useQueryClient()
   const { pode } = useAuth()
   const q = useQuery({ queryKey: ['logistica', 'entrega', id], queryFn: () => obterEntrega(id!) })
+  const assinatura = useQuery({ queryKey: ['logistica', 'assinatura', id], queryFn: () => obterAssinatura(id!), enabled: q.data?.entrega.status === 'entregue' })
   const [agendar, setAgendar] = useState(false)
   const [confirmar, setConfirmar] = useState(false)
   const [devolver, setDevolver] = useState(false)
@@ -160,6 +163,19 @@ export function EntregaPage() {
               {e.comprovante_path && (
                 <Button variant="outline" size="sm" className="mt-2" onClick={() => comprovante.mutate(e.comprovante_path!)}><FileCheck2 /> Ver comprovante</Button>
               )}
+              {assinatura.data && (
+                <div className="mt-3 border-t pt-3">
+                  <p className="mb-1 text-muted-foreground">Assinatura digital do cliente</p>
+                  <img src={assinatura.data.imagem} alt={`Assinatura de ${assinatura.data.recebedor_nome}`} className="max-h-32 w-full rounded border bg-white object-contain" />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Assinado em {formatarData(assinatura.data.assinado_em, true)}{assinatura.data.registrado_por_nome && ` · coletado por ${assinatura.data.registrado_por_nome}`}
+                    {assinatura.data.latitude != null && assinatura.data.longitude != null && (
+                      <> · <a className="text-info hover:underline" href={`https://www.google.com/maps?q=${assinatura.data.latitude},${assinatura.data.longitude}`} target="_blank" rel="noopener noreferrer">local</a></>
+                    )}
+                  </p>
+                  <p className="break-all font-mono text-[10px] text-muted-foreground" title="Hash SHA-256 da imagem (integridade)">SHA-256 {assinatura.data.imagem_sha256.slice(0, 16)}…</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -224,8 +240,9 @@ function ConfirmarDialog({ aberto, entrega: e, itens, onFechar, onOk }: { aberto
   const [comDevolucao, setComDevolucao] = useState(false)
   const [dev, setDev] = useState<Record<string, string>>({})
   const [motivo, setMotivo] = useState('')
+  const [png, setPng] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (aberto) { setRecebedor(''); setDoc(''); setArquivo(null); setComDevolucao(false); setDev({}); setMotivo('') } }, [aberto])
+  useEffect(() => { if (aberto) { setRecebedor(''); setDoc(''); setArquivo(null); setComDevolucao(false); setDev({}); setMotivo(''); setPng(null) } }, [aberto])
 
   const devolucoes = comDevolucao ? itens.filter((i) => dev[i.id]).map((i) => ({ item_id: i.id, quantidade_devolvida: dev[i.id] })) : []
   const excede = itens.some((i) => dev[i.id] && escalar(dev[i.id], 4) > escalar(paraCanonico(i.quantidade_separada - i.quantidade_devolvida, 4), 4))
@@ -233,7 +250,7 @@ function ConfirmarDialog({ aberto, entrega: e, itens, onFechar, onOk }: { aberto
   const salvar = useMutation({
     mutationFn: async () => {
       const caminho = arquivo ? await enviarComprovante(e.id, arquivo) : ''
-      await confirmarEntrega({ entrega_id: e.id, recebedor_nome: recebedor, recebedor_documento: doc, comprovante_path: caminho, devolucoes, motivo_devolucao: motivo })
+      await confirmarEntrega({ entrega_id: e.id, recebedor_nome: recebedor, recebedor_documento: doc, comprovante_path: caminho, assinatura: assinaturaValida(png) ? png : '', devolucoes, motivo_devolucao: motivo })
     },
     onSuccess: () => { toast.success(devolucoes.length ? 'Entrega confirmada com devolução parcial (itens retornaram ao estoque).' : 'Entrega confirmada.'); onOk(); onFechar() },
     onError: (err) => toast.error(mensagemErro(err)),
@@ -242,12 +259,15 @@ function ConfirmarDialog({ aberto, entrega: e, itens, onFechar, onOk }: { aberto
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
       <DialogContent className="max-w-xl">
-        <DialogHeader><DialogTitle>{e.tipo === 'retirada' ? 'Confirmar retirada' : 'Confirmar entrega'} #{e.numero}</DialogTitle><DialogDescription>Registre quem recebeu e anexe o comprovante assinado (foto ou PDF).</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{e.tipo === 'retirada' ? 'Confirmar retirada' : 'Confirmar entrega'} #{e.numero}</DialogTitle><DialogDescription>Registre quem recebeu e colha a assinatura do cliente na tela (ou anexe o comprovante assinado).</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Recebido por" obrigatorio><Input value={recebedor} onChange={(x) => setRecebedor(x.target.value)} /></Field>
             <Field label="Documento (opcional)"><Input value={doc} onChange={(x) => setDoc(x.target.value)} placeholder="RG ou CPF" /></Field>
           </div>
+          <Field label="Assinatura do cliente">
+            <AssinaturaPad onChange={setPng} altura={180} />
+          </Field>
           <div>
             <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" className="hidden" onChange={(x) => setArquivo(x.target.files?.[0] ?? null)} />
             <Button type="button" variant="outline" onClick={() => input.current?.click()}><Paperclip /> {arquivo ? arquivo.name : 'Anexar comprovante'}</Button>

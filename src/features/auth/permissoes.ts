@@ -18,6 +18,7 @@ export const PERFIS = [
   'comprador',
   'financeiro',
   'logistica',
+  'motorista',
 ] as const
 export type Perfil = (typeof PERFIS)[number]
 
@@ -29,6 +30,7 @@ export const PERFIL_LABEL: Record<string, string> = {
   comprador: 'Comprador',
   financeiro: 'Financeiro',
   logistica: 'Logística',
+  motorista: 'Motorista',
 }
 
 export interface PermissaoLinha {

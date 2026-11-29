@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutDashboard,
   type LucideIcon,
+  Navigation,
   Package,
   PackageCheck,
   Receipt,
@@ -88,6 +89,7 @@ export const NAV: NavGrupo[] = [
     itens: [
       { rota: '/separacao', label: 'Separação de Pedidos', icon: PackageCheck, modulo: 'separacao', fase: 6 },
       { rota: '/entregas', label: 'Entregas', icon: Truck, modulo: 'entregas', fase: 6 },
+      { rota: '/motorista', label: 'Minhas Entregas', icon: Navigation, modulo: 'entregas_motorista', fase: 8 },
     ],
   },
   {

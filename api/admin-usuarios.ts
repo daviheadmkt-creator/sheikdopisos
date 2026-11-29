@@ -5,7 +5,7 @@
 import { createClient } from '@supabase/supabase-js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const PERFIS = ['administrador', 'gerente', 'vendedor', 'estoquista', 'comprador', 'financeiro', 'logistica']
+const PERFIS = ['administrador', 'gerente', 'vendedor', 'estoquista', 'comprador', 'financeiro', 'logistica', 'motorista']
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -72,6 +72,10 @@ export async function POST(request: Request): Promise<Response> {
           .insert(perfis.map((perfil) => ({ usuario_id: criado.user.id, perfil })))
         if (errPerfis) {
           await admin.auth.admin.deleteUser(criado.user.id) // desfaz: não deixa usuário sem perfil
+          console.error('usuario_perfis.insert:', errPerfis.code, errPerfis.message)
+          if (errPerfis.code === '23503')
+            // FK para public.perfis: o perfil ainda não existe no banco (migração pendente)
+            return json({ erro: 'Perfil não cadastrado no banco de dados. Aplique as migrações pendentes do Supabase.' }, 400)
           return json({ erro: 'Sem permissão para atribuir os perfis selecionados' }, 403)
         }
         return json({ id: criado.user.id })

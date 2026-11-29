@@ -45,12 +45,16 @@ const SeparacaoPage = lazy(() => import('@/features/logistica/SeparacaoPage').th
 const SeparacaoDetalhePage = lazy(() => import('@/features/logistica/SeparacaoDetalhePage').then((m) => ({ default: m.SeparacaoDetalhePage })))
 const EntregasPage = lazy(() => import('@/features/logistica/EntregasPage').then((m) => ({ default: m.EntregasPage })))
 const EntregaPage = lazy(() => import('@/features/logistica/EntregaPage').then((m) => ({ default: m.EntregaPage })))
+const MinhasEntregasPage = lazy(() => import('@/features/logistica/MinhasEntregasPage').then((m) => ({ default: m.MinhasEntregasPage })))
+const MotoristaEntregaPage = lazy(() => import('@/features/logistica/MotoristaEntregaPage').then((m) => ({ default: m.MotoristaEntregaPage })))
 const RomaneioPage = lazy(() => import('@/features/logistica/RomaneioPage').then((m) => ({ default: m.RomaneioPage })))
 
-/** Página inicial: Dashboard para quem tem acesso; senão, atalhos do Início. */
+/** Página inicial: Dashboard para quem tem acesso; motorista vai direto às suas entregas; senão, atalhos do Início. */
 function PaginaInicial() {
   const { pode } = useAuth()
-  return pode('dashboard') ? <DashboardPage /> : <InicioPage />
+  if (pode('dashboard')) return <DashboardPage />
+  if (pode('entregas_motorista') && !pode('entregas')) return <MinhasEntregasPage />
+  return <InicioPage />
 }
 
 const P = RequirePermission
@@ -121,6 +125,8 @@ export function App() {
               <Route path="separacao/:id" element={<P modulo="separacao"><SeparacaoDetalhePage /></P>} />
               <Route path="entregas" element={<P modulo="entregas"><EntregasPage /></P>} />
               <Route path="entregas/:id" element={<P modulo="entregas"><EntregaPage /></P>} />
+              <Route path="motorista" element={<P modulo="entregas_motorista"><MinhasEntregasPage /></P>} />
+              <Route path="motorista/:id" element={<P modulo="entregas_motorista"><MotoristaEntregaPage /></P>} />
 
               {ITENS_EM_BREVE.map((item) => (
                 <Route key={item.rota} path={item.rota.slice(1)} element={<EmBrevePage item={item} />} />

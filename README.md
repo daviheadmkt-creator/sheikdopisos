@@ -110,3 +110,18 @@ clientes e pedidos para `api/loja-webhook.ts`, que confere a assinatura HMAC
 - Revestimentos exigem lote (tonalidade/calibre); reservas e saídas sempre em um único lote.
 - Estoque de revestimentos é guardado em m² com 4 casas, digitado em caixas (conversão exata).
 - Inventário aberto bloqueia o depósito; a aprovação gera os ajustes automaticamente.
+
+## Perfil Motorista e assinatura digital
+
+Migração `20261128001500_motorista_assinatura.sql` · teste `supabase/tests/fase13_motorista_assinatura.sql`.
+
+1. Em **Usuários e Permissões**, crie o usuário com o perfil **Motorista**.
+2. Em **Entregas › Motoristas e veículos**, vincule o usuário ao motorista do cadastro.
+3. No tablet, o motorista entra no sistema e cai direto em **Minhas Entregas** (só as entregas atribuídas a ele):
+   *Saí para entrega* → *Cheguei — Entregar* → nome de quem recebeu + assinatura do cliente na tela → *Confirmar entrega*.
+   Se não conseguir entregar, *Não consegui entregar* registra o motivo, devolve a mercadoria ao estoque e cria a reentrega.
+4. A assinatura (PNG, com data/hora do servidor, localização opcional e hash SHA-256) fica em `entrega_assinaturas`,
+   não pode ser alterada e aparece na tela da entrega e no **Romaneio** (filtro por data e motorista).
+
+O motorista não lê clientes, vendas nem produtos diretamente: os dados chegam pelas funções `minhas_entregas()` e
+`entrega_motorista()`, restritas às entregas dele.

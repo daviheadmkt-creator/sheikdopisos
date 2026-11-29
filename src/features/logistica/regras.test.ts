@@ -1,4 +1,4 @@
-import { etapasEntrega, normalizarPlaca, ordenarParaSeparacao, resumoSeparacao, validarPlaca } from './regras'
+import { assinaturaValida, enderecoLinha, etapasEntrega, linkMapa, normalizarPlaca, ordenarParaSeparacao, resumoSeparacao, validarPlaca } from './regras'
 
 describe('placas', () => {
   it('aceita padrão antigo e Mercosul', () => {
@@ -42,5 +42,25 @@ describe('etapas', () => {
   it('retirada não passa por agenda e rota', () => {
     expect(etapasEntrega('retirada')).toEqual(['aguardando_separacao', 'separado', 'entregue'])
     expect(etapasEntrega('entrega')).toContain('em_rota')
+  })
+})
+
+describe('assinatura digital', () => {
+  const png = 'data:image/png;base64,' + 'A'.repeat(300)
+  it('aceita somente PNG em data URL dentro do limite', () => {
+    expect(assinaturaValida(png)).toBe(true)
+    expect(assinaturaValida(null)).toBe(false)
+    expect(assinaturaValida('data:image/png;base64,AAA')).toBe(false)
+    expect(assinaturaValida('data:image/jpeg;base64,' + 'A'.repeat(300))).toBe(false)
+    expect(assinaturaValida('data:image/png;base64,' + 'A'.repeat(800_000))).toBe(false)
+  })
+})
+
+describe('endereço do motorista', () => {
+  const e = { logradouro: 'Av. Paulista', numero_endereco: '1000', bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP', cep: '01310100' }
+  it('monta a linha e o link do mapa', () => {
+    expect(enderecoLinha(e)).toBe('Av. Paulista, 1000 - Bela Vista - São Paulo/SP')
+    expect(linkMapa(e)).toContain('destination=Av.%20Paulista%2C%201000')
+    expect(enderecoLinha({ ...e, bairro: null, numero_endereco: null })).toBe('Av. Paulista - São Paulo/SP')
   })
 })

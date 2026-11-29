@@ -147,7 +147,7 @@ export async function urlComprovante(caminho: string) {
 
 // ----------------------------------------------------------------- Cadastros
 export interface Veiculo { id: string; placa: string; descricao: string; capacidade_kg: number | null; ativo: boolean }
-export interface Motorista { id: string; nome: string; telefone: string | null; cnh: string | null; ativo: boolean }
+export interface Motorista { id: string; nome: string; telefone: string | null; cnh: string | null; ativo: boolean; usuario_id: string | null }
 export interface Transportadora { id: string; nome: string; cnpj: string | null; telefone: string | null; ativo: boolean }
 
 export const listarVeiculos = async () => ok<Veiculo[]>(await supabase.from('veiculos').select('*').order('placa'))
@@ -159,3 +159,74 @@ export async function criarCadastroLogistica(tabela: 'veiculos' | 'motoristas' |
 export async function alterarAtivoLogistica(tabela: 'veiculos' | 'motoristas' | 'transportadoras', id: string, ativo: boolean) {
   ok(await supabase.from(tabela).update({ ativo }).eq('id', id))
 }
+export const listarUsuariosMotorista = async () => ok<{ id: string; nome: string; ativo: boolean }[]>(await supabase.rpc('listar_usuarios_motorista'))
+export async function vincularUsuarioMotorista(motoristaId: string, usuarioId: string | null) {
+  ok(await supabase.from('motoristas').update({ usuario_id: usuarioId }).eq('id', motoristaId))
+}
+
+// ----------------------------------------------------------------- Assinatura digital
+export interface Assinatura {
+  entrega_id: string
+  imagem: string
+  imagem_sha256: string
+  recebedor_nome: string
+  recebedor_documento: string | null
+  assinado_em: string
+  latitude: number | null
+  longitude: number | null
+  registrado_por_nome: string | null
+}
+const CAMPOS_ASSINATURA = 'entrega_id,imagem,imagem_sha256,recebedor_nome,recebedor_documento,assinado_em,latitude,longitude,registrado_por_nome'
+export const obterAssinatura = async (entregaId: string) =>
+  ok<Assinatura | null>(await supabase.from('entrega_assinaturas').select(CAMPOS_ASSINATURA).eq('entrega_id', entregaId).maybeSingle())
+export async function listarAssinaturas(entregaIds: string[]) {
+  if (!entregaIds.length) return [] as Assinatura[]
+  return ok<Assinatura[]>(await supabase.from('entrega_assinaturas').select(CAMPOS_ASSINATURA).in('entrega_id', entregaIds))
+}
+
+// ----------------------------------------------------------------- Motorista (Minhas Entregas)
+export interface EntregaMotoristaItem {
+  id: string
+  produto_descricao: string
+  sku: string
+  unidade: string
+  eh_revestimento: boolean
+  m2_por_caixa: number | null
+  quantidade: number
+  quantidade_separada: number
+  quantidade_devolvida: number
+  lote_codigo: string | null
+  tonalidade: string | null
+}
+export interface EntregaMotorista {
+  id: string
+  numero: number
+  venda_numero: number
+  tipo: 'entrega' | 'retirada'
+  status: StatusEntrega
+  cliente_nome: string
+  cliente_telefone: string | null
+  cliente_whatsapp: string | null
+  cep: string | null
+  logradouro: string | null
+  numero_endereco: string | null
+  complemento: string | null
+  bairro: string | null
+  cidade: string | null
+  uf: string | null
+  referencia: string | null
+  data_agendada: string | null
+  janela: string | null
+  observacoes: string | null
+  veiculo_placa: string | null
+  veiculo_descricao: string | null
+  saiu_em: string | null
+  entregue_em: string | null
+  recebedor_nome: string | null
+  motivo_ocorrencia: string | null
+  assinado_em: string | null
+  itens: EntregaMotoristaItem[]
+}
+/** null = usuário ainda não vinculado a um motorista no cadastro */
+export const minhasEntregas = () => rpc<EntregaMotorista[] | null>('minhas_entregas', {})
+export const entregaMotorista = (id: string) => rpc<EntregaMotorista>('entrega_motorista', { p_entrega: id })
